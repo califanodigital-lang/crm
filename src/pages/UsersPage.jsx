@@ -293,7 +293,9 @@ export default function UsersPage() {
                 >
                   <option value="AGENT">Agent</option>
                   <option value="ADMIN">Admin</option>
+                  <option value="EMPLOYEE">Dipendente (solo C3 People)</option>
                 </select>
+                {formData.role === 'EMPLOYEE' && <p className="text-xs text-gray-500 mt-1">Accede solo a C3 People, non al CRM. Dopo la creazione abilitalo in C3 People &gt; Dipendenti.</p>}
               </div>
             </div>
 
@@ -352,13 +354,13 @@ export default function UsersPage() {
                 <td className="py-3 px-4">
                   <span
                     className={`px-2 py-1 rounded-full text-xs font-semibold ${
-                      u.role === 'ADMIN' ? 'bg-red-100 text-red-800' : 'bg-blue-100 text-blue-800'
+                      u.role === 'ADMIN' ? 'bg-red-100 text-red-800' : u.role === 'EMPLOYEE' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'
                     }`}
                   >
                     {u.role === 'ADMIN'
                       ? <Shield className="w-3 h-3 inline mr-1" />
                       : <User className="w-3 h-3 inline mr-1" />}
-                    {u.role}
+                    {u.role === 'EMPLOYEE' ? 'DIPENDENTE' : u.role}
                   </span>
                 </td>
                 <td className="py-3 px-4">
@@ -389,6 +391,7 @@ export default function UsersPage() {
                   >
                     <option value="ADMIN">Admin</option>
                     <option value="AGENT">Agent</option>
+                    <option value="EMPLOYEE">Dipendente</option>
                   </select>
 
                   <button

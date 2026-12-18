@@ -1,6 +1,16 @@
-export const APP_VERSION = 'v0.28.4'
+export const APP_VERSION = 'v0.29.0'
 
 export const CHANGELOG = [
+  {
+    version: 'v0.29.0',
+    date: '2026-12-17',
+    items: [
+      'Nuovo spazio C3 People: presenze e timbrature, calendario aziendale, richieste di ferie / recuperi / permessi, banca ore, fiere e trasferte, rettifiche, report mensili CSV e registro attivita.',
+      'Timbrature consentite solo dalla Wi-Fi aziendale, da una Wi-Fi approvata individualmente o con smart working autorizzato. Controllo e ora registrati dal server.',
+      'Scelta dello spazio di lavoro dopo l’accesso e selettore CRM / C3 People nel menu. Nuovo ruolo Dipendente con accesso solo a C3 People; gli Admin sono la Direzione.',
+      'Richiede le migrazioni 20261217_c3_people_01_role.sql e 20261217_c3_people_02_schema.sql e il nuovo deploy della Edge Function admin-create-user.',
+    ],
+  },
   {
     version: 'v0.28.4',
     date: '2026-10-09',

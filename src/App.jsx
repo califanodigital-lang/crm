@@ -20,10 +20,12 @@ import FiereDbPage from './pages/FiereDbPage'
 import ClientiPage from './pages/ClientiPage'
 import SecurityPage from './pages/SecurityPage'
 import MfaChallengePage from './pages/MfaChallengePage'
-import { canUseCrm, canAccessAdministration } from './utils/permissions'
+import { canUseCrm, canAccessAdministration, canUsePeopleAccount, isPeopleOnly } from './utils/permissions'
+import WorkspaceHub from './pages/WorkspaceHub'
 
 const DocsPage = lazy(() => import('./pages/DocsPage'))
 const TasksPage = lazy(() => import('./pages/TasksPage'))
+const PeopleApp = lazy(() => import('./people/PeopleApp'))
 
 function AdministrationRoute() {
   const { userProfile } = useAuth()
@@ -35,7 +37,7 @@ function AuthErrorScreen() {
   return <div className="min-h-screen flex items-center justify-center p-4"><div className="card max-w-md"><p role="alert" className="text-sm text-red-600 mb-4">{authError}</p><div className="flex gap-3"><button className="btn-primary" onClick={() => refreshAuth().catch(() => {})}>Riprova</button><button className="btn-secondary" onClick={signOut}>Esci</button></div></div></div>
 }
 
-function ProtectedRoute({ children }) {
+function ProtectedRoute({ children, area = 'crm' }) {
   const { user, userProfile, loading, mfaRequired, authError, signOut } = useAuth()
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center">
@@ -45,7 +47,9 @@ function ProtectedRoute({ children }) {
   if (authError) return <AuthErrorScreen />
   if (!user) return <Navigate to="/login" replace />
   if (mfaRequired) return <Navigate to="/verify-2fa" replace />
-  if (!canUseCrm(userProfile)) return <div className="card"><p>Account inattivo o profilo non autorizzato. Contatta l'amministratore.</p><button className="btn-secondary" onClick={signOut}>Esci</button></div>
+  if (area !== 'people' && isPeopleOnly(userProfile) && canUsePeopleAccount(userProfile)) return <Navigate to="/people" replace />
+  const allowed = area === 'people' ? canUsePeopleAccount(userProfile) : canUseCrm(userProfile)
+  if (!allowed) return <div className="card"><p>Account inattivo o profilo non autorizzato. Contatta l'amministratore.</p><button className="btn-secondary" onClick={signOut}>Esci</button></div>
   return children
 }
 
@@ -57,7 +61,7 @@ function PublicRoute({ children }) {
     </div>
   )
   if (authError) return <AuthErrorScreen />
-  if (user) return <Navigate to={mfaRequired ? '/verify-2fa' : '/dashboard'} replace />
+  if (user) return <Navigate to={mfaRequired ? '/verify-2fa' : '/'} replace />
   return children
 }
 
@@ -66,7 +70,7 @@ function MfaRoute() {
   if (loading) return <div className="min-h-screen flex items-center justify-center">Verifica accesso...</div>
   if (authError) return <AuthErrorScreen />
   if (!user) return <Navigate to="/login" replace />
-  if (!mfaRequired) return <Navigate to="/dashboard" replace />
+  if (!mfaRequired) return <Navigate to="/" replace />
   return <MfaChallengePage />
 }
 
@@ -108,8 +112,9 @@ function App() {
             <Routes>
               <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
               <Route path="/verify-2fa" element={<MfaRoute />} />
-              <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-                <Route index element={<Navigate to="/dashboard" replace />} />
+              <Route path="/" element={<ProtectedRoute><WorkspaceHub /></ProtectedRoute>} />
+              <Route path="/people/*" element={<ProtectedRoute area="people"><Suspense fallback={<p role="status" className="p-8">Caricamento C3 People...</p>}><PeopleApp /></Suspense></ProtectedRoute>} />
+              <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
                 <Route path="dashboard"      element={<Dashboard />} />
                 <Route path="brands"         element={<BrandsPage />} />
                 <Route path="creators"       element={<CreatorsPage />} />

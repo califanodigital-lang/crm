@@ -11,6 +11,8 @@ import { ToastContainer } from './Toast'
 import { ConfirmContainer } from './ConfirmModal'
 import { APP_VERSION } from '../constants/changelog'
 import { canAccessAdministration } from '../utils/permissions'
+import WorkspaceSwitcher from './WorkspaceSwitcher'
+import { usePeopleAvailability } from '../people/availability'
 
 const NAV_GROUPS = [
   {
@@ -92,6 +94,7 @@ function SidebarContent({ onClose }) {
   }
 
   const isAdmin = canAccessAdministration(userProfile)
+  const people = usePeopleAvailability(user?.id)
 
   return (
     <div className="brand-sidebar flex flex-col h-full border-r border-white/5">
@@ -109,6 +112,8 @@ function SidebarContent({ onClose }) {
           </button>
         )}
       </div>
+
+      <WorkspaceSwitcher current="crm" people={Boolean(people?.enabled)} onNavigate={onClose} />
 
       {/* Nav */}
       <nav className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-4 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent]">

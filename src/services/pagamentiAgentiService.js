@@ -61,7 +61,8 @@ export const upsertPagamentoAgente = async (payload) => {
 
 // Genera automaticamente le righe del mese per tutti gli agenti
 export const generaPagamentiMese = async (mese, agenti) => {
-  const rows = agenti.map(a => ({
+  // I dipendenti C3 People (ruolo EMPLOYEE) non sono agenti commerciali.
+  const rows = agenti.filter(a => a.role !== 'EMPLOYEE').map(a => ({
     agente_nome: a.agenteNome,
     mese,
     importo_fisso: a.fissoMensile || 0,
