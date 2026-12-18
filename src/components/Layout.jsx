@@ -104,7 +104,9 @@ function SidebarContent({ onClose }) {
           <div className="bg-white rounded-lg px-3 py-2">
             <img src="/c3-agency-logo.png" alt="C3 Agency" width="2000" height="367" className="w-full h-8 object-contain" />
           </div>
-          <p className="text-[10px] text-blue-100/70 tracking-wide mt-1.5">CRM <span className="ml-2">{APP_VERSION}</span></p>
+          <p className="mt-3 text-xs font-extrabold tracking-[0.15em] text-yellow-400">C3 CRM</p>
+          <p className="text-[11px] text-blue-100/60">Customer relationship management</p>
+          <p className="text-[10px] text-blue-100/50">Versione {APP_VERSION}</p>
         </div>
         {onClose && (
           <button onClick={onClose} className="text-gray-500 hover:text-white lg:hidden">
