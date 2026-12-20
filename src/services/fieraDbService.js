@@ -3,6 +3,7 @@ import { fetchAllRows } from './supabasePagination'
 import { addCivilMonths } from '../utils/civilDate'
 
 import { mergeExtraContacts, normalizeExtraContacts } from '../utils/circuitContacts'
+import { normalizeNazione } from '../utils/fairScope'
 
 const cleanValue = (value) => value === '' || value === undefined ? null : value
 const normalizeValue = (value) => (value || '').trim().toLowerCase()
@@ -57,10 +58,26 @@ export const getLatestDateSet = (dateSets = []) => {
   })[0]
 }
 
-const isMissingDateSetsColumn = (error) => (
-  String(error?.message || '').includes(DATE_SETS_COLUMN)
-  || String(error?.details || '').includes(DATE_SETS_COLUMN)
-)
+// Colonne aggiunte nel tempo: se una migrazione non e ancora applicata il
+// salvataggio riprova senza quella colonna, invece di fallire.
+const OPTIONAL_COLUMNS = [DATE_SETS_COLUMN, 'nazione']
+const missingOptionalColumns = (error) => OPTIONAL_COLUMNS.filter(column => (
+  String(error?.message || '').includes(column)
+  || String(error?.details || '').includes(column)
+))
+
+const runWithOptionalColumns = async (payload, execute) => {
+  let current = payload
+  let result = await execute(current)
+  for (let attempt = 0; attempt < OPTIONAL_COLUMNS.length && result.error; attempt++) {
+    const missing = missingOptionalColumns(result.error).filter(column => column in current)
+    if (missing.length === 0) break
+    current = { ...current }
+    missing.forEach(column => { delete current[column] })
+    result = await execute(current)
+  }
+  return result
+}
 
 const toCamelCase = (f) => {
   if (!f) return null
@@ -74,6 +91,7 @@ const toCamelCase = (f) => {
     circuitoId: f.circuito_id,
     location: f.location,
     citta: f.citta,
+    nazione: normalizeNazione(f.nazione),
     dataInizio: latestDateSet?.dataInizio || f.data_inizio,
     dataFine: latestDateSet?.dataFine || f.data_fine,
     referente: f.referente,
@@ -93,7 +111,7 @@ const toCamelCase = (f) => {
   }
 }
 
-const toSnakeCase = (f, { includeDateSets = true } = {}) => {
+const toSnakeCase = (f) => {
   const dateSets = normalizeDateSets(f.dateSets, f)
   const latestDateSet = getLatestDateSet(dateSets)
   const payload = {
@@ -102,6 +120,7 @@ const toSnakeCase = (f, { includeDateSets = true } = {}) => {
     circuito_id: cleanValue(f.circuitoId),
     location: cleanValue(f.location),
     citta: cleanValue(f.citta),
+    ...(f.nazione !== undefined ? { nazione: normalizeNazione(f.nazione) } : {}),
     data_inizio: cleanValue(latestDateSet?.dataInizio || f.dataInizio),
     data_fine: cleanValue(latestDateSet?.dataFine || f.dataFine),
     referente: cleanValue(f.referente),
@@ -117,7 +136,7 @@ const toSnakeCase = (f, { includeDateSets = true } = {}) => {
     ...(f.collaborazioneConclusaManuale !== undefined ? { collaborazione_conclusa_manuale: f.collaborazioneConclusaManuale === true } : {}),
   }
 
-  if (includeDateSets) payload.date_sets = dateSets
+  payload.date_sets = dateSets
   return payload
 }
 
@@ -206,6 +225,7 @@ export const createFieraDb = async (fieraData) => {
         circuito_id: payload.circuito_id ?? existing.circuito_id,
         location: payload.location ?? existing.location,
         citta: payload.citta ?? existing.citta,
+        ...('nazione' in payload ? { nazione: payload.nazione ?? existing.nazione ?? null } : {}),
         data_inizio: payload.data_inizio ?? existing.data_inizio,
         data_fine: payload.data_fine ?? existing.data_fine,
         referente: payload.referente ?? existing.referente,
@@ -223,41 +243,22 @@ export const createFieraDb = async (fieraData) => {
         collaborazione_conclusa_manuale: existing.collaborazione_conclusa_manuale === true || payload.collaborazione_conclusa_manuale === true,
       }
 
-      let { data, error } = await supabase
+      const { data, error } = await runWithOptionalColumns(mergedPayload, current => supabase
         .from('fiere_db')
-        .update(mergedPayload)
+        .update(current)
         .eq('id', existing.id)
         .select()
-        .single()
-
-      if (error && isMissingDateSetsColumn(error)) {
-        const { date_sets: _dateSets, ...legacyPayload } = mergedPayload
-        ;({ data, error } = await supabase
-          .from('fiere_db')
-          .update(legacyPayload)
-          .eq('id', existing.id)
-          .select()
-          .single())
-      }
+        .single())
 
       if (error) throw error
       return { data: toCamelCase(data), error: null, reused: true }
     }
 
-    let { data, error } = await supabase
+    const { data, error } = await runWithOptionalColumns(payload, current => supabase
       .from('fiere_db')
-      .insert([payload])
+      .insert([current])
       .select()
-      .single()
-
-    if (error && isMissingDateSetsColumn(error)) {
-      const legacyPayload = toSnakeCase(fieraData, { includeDateSets: false })
-      ;({ data, error } = await supabase
-        .from('fiere_db')
-        .insert([legacyPayload])
-        .select()
-        .single())
-    }
+      .single())
 
     if (error) throw error
     return { data: toCamelCase(data), error: null, reused: false }
@@ -302,21 +303,12 @@ export const upsertFieraFromEvento = async (evento) => {
 
     if (existing) {
       payload.date_sets = [...normalizeDateSets(existing.date_sets, existing), ...dateSets].filter((set, index, rows) => rows.findIndex(r => r.dataInizio === set.dataInizio && r.dataFine === set.dataFine) === index)
-      let { data, error } = await supabase
+      const { data, error } = await runWithOptionalColumns(payload, current => supabase
         .from('fiere_db')
-        .update({ ...payload })
+        .update(current)
         .eq('id', existing.id)
         .select()
-        .single()
-      if (error && isMissingDateSetsColumn(error)) {
-        const { date_sets: _dateSets, ...legacyPayload } = payload
-        ;({ data, error } = await supabase
-          .from('fiere_db')
-          .update(legacyPayload)
-          .eq('id', existing.id)
-          .select()
-          .single())
-      }
+        .single())
       if (error) throw error
       if (evento.id) {
         const { error: linkError } = await supabase
@@ -328,19 +320,11 @@ export const upsertFieraFromEvento = async (evento) => {
       }
       return { data: toCamelCase(data), error: null }
     } else {
-      let { data, error } = await supabase
+      const { data, error } = await runWithOptionalColumns(payload, current => supabase
         .from('fiere_db')
-        .insert([payload])
+        .insert([current])
         .select()
-        .single()
-      if (error && isMissingDateSetsColumn(error)) {
-        const { date_sets: _dateSets, ...legacyPayload } = payload
-        ;({ data, error } = await supabase
-          .from('fiere_db')
-          .insert([legacyPayload])
-          .select()
-          .single())
-      }
+        .single())
       if (error) throw error
       if (evento.id) {
         const { error: linkError } = await supabase
@@ -360,21 +344,12 @@ export const upsertFieraFromEvento = async (evento) => {
 
 export const updateFieraDb = async (id, fieraData) => {
   try {
-    let { data, error } = await supabase
+    const { data, error } = await runWithOptionalColumns(toSnakeCase(fieraData), current => supabase
       .from('fiere_db')
-      .update(toSnakeCase(fieraData))
+      .update(current)
       .eq('id', id)
       .select()
-      .single()
-
-    if (error && isMissingDateSetsColumn(error)) {
-      ;({ data, error } = await supabase
-        .from('fiere_db')
-        .update(toSnakeCase(fieraData, { includeDateSets: false }))
-        .eq('id', id)
-        .select()
-        .single())
-    }
+      .single())
 
     if (error) throw error
     return { data: toCamelCase(data), error: null }

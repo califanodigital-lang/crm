@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import DateRangeFilter from '../components/DateRangeFilter'
 import { getAllCircuiti } from '../services/circuitiService'
 import { createFieraDb, getAllFiereDb } from '../services/fieraDbService'
+import { FAIR_SCOPES, fairCountryLabel, internationalCountries, isInternationalFair, matchesFairScope } from '../utils/fairScope'
 import { getAllEventi, deleteEvento } from '../services/eventoService'
 import { getAllTipologieEvento } from '../services/tipologieEventoService'
 import { getActiveAgents } from '../services/userService'
@@ -97,6 +98,8 @@ export default function TrattativeFierePage() {
   const [showClosed, setShowClosed] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [filterStato, setFilterStato] = useState('ALL')
+  const [scopeFilter, setScopeFilter] = useState('all')
+  const [countryFilter, setCountryFilter] = useState('all')
   const [dateRange, setDateRange] = useState({ start: '', end: '' })
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState(null)
@@ -349,14 +352,21 @@ export default function TrattativeFierePage() {
     toast.success(`Stato aggiornato a ${getStatoTrattativaFiera(stato).label}`)
   }
 
+  // La nazione e quella della scheda nel DB Fiere collegata alla trattativa.
+  const fieraById = new Map(fiereDb.map(fiera => [fiera.id, fiera]))
+  const linkedFiera = trattativa => fieraById.get(trattativa.fieraDbId) || {}
+  const countries = internationalCountries(trattative.map(linkedFiera))
+
   const filtered = sortFairNegotiations(trattative.filter(trattativa => {
     const isClosed = isFairNegotiationArchived(trattativa, eventi)
     if (showClosed ? !isClosed : isClosed) return false
+    if (!matchesFairScope(linkedFiera(trattativa), scopeFilter, countryFilter)) return false
 
     const haystack = [
       trattativa.nome,
       trattativa.location,
       trattativa.citta,
+      fairCountryLabel(linkedFiera(trattativa)),
       circuitiMap[trattativa.circuitoId] || '',
       trattativa.agente,
       trattativa.tipo,
@@ -448,6 +458,15 @@ export default function TrattativeFierePage() {
               <option value="dateDesc">Data evento: decrescente</option>
               <option value="alpha">Nome: A-Z</option>
             </select>
+            <select aria-label="Ambito fiere" className="input lg:w-56" value={scopeFilter} onChange={e => { setScopeFilter(e.target.value); setCountryFilter('all') }}>
+              {FAIR_SCOPES.map(scope => <option key={scope.value} value={scope.value}>{scope.label}</option>)}
+            </select>
+            {scopeFilter === 'international' && (
+              <select aria-label="Nazione" className="input lg:w-48" value={countryFilter} onChange={e => setCountryFilter(e.target.value)}>
+                <option value="all">Tutte le nazioni</option>
+                {countries.map(({ nazione, count }) => <option key={nazione} value={nazione}>{nazione} ({count})</option>)}
+              </select>
+            )}
             <select className="input lg:w-52" value={filterStato} onChange={(e) => setFilterStato(e.target.value)}>
               <option value="ALL">Tutti gli stati</option>
               {STATI_TRATTATIVA_FIERA.map(stato => (
@@ -498,7 +517,10 @@ export default function TrattativeFierePage() {
                     <div className="font-semibold text-gray-900 text-sm">{trattativa.nome}</div>
                     {trattativa.citta && <div className="text-xs text-gray-400">{trattativa.citta}</div>}
                   </td>
-                  <td className="py-3 px-4 text-sm text-gray-600">{trattativa.location || '—'}</td>
+                  <td className="py-3 px-4 text-sm text-gray-600">
+                    <div>{trattativa.location || '—'}</div>
+                    {isInternationalFair(linkedFiera(trattativa)) && <span className="mt-1 inline-block whitespace-nowrap rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">Internazionale · {fairCountryLabel(linkedFiera(trattativa))}</span>}
+                  </td>
                   <td className="py-3 px-4 text-sm text-gray-600">{circuitiMap[trattativa.circuitoId] || '—'}</td>
                   <td className="py-3 px-4 text-sm text-gray-600">
                     {trattativa.dataInizio

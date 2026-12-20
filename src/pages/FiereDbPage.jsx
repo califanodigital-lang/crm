@@ -24,6 +24,7 @@ import { isFairNegotiationArchived } from '../utils/fairWorkflow'
 
 import ExtraContactsField from '../components/ExtraContactsField'
 import { inheritCircuitContacts } from '../utils/circuitContacts'
+import { COUNTRY_SUGGESTIONS, FAIR_SCOPES, fairCountryLabel, internationalCountries, isInternationalFair, matchesFairScope } from '../utils/fairScope'
 
 const emptyDateSet = () => ({ dataInizio: '', dataFine: '', prossimoContatto: '' })
 
@@ -34,6 +35,7 @@ const EMPTY_FIERA_FORM = {
   circuitoId: '',
   location: '',
   citta: '',
+  nazione: '',
   contattiAggiuntivi: [],
   referente: '',
   contatto: '',
@@ -161,6 +163,8 @@ export default function FiereDbPage() {
   const [tab, setTab] = useState('lista')
   const [searchTerm, setSearchTerm] = useState('')
   const [relationshipFilter, setRelationshipFilter] = useState('all')
+  const [scopeFilter, setScopeFilter] = useState('all')
+  const [countryFilter, setCountryFilter] = useState('all')
   const [sortMode, setSortMode] = useState('dateDesc')
   const [contactsModalOpen, setContactsModalOpen] = useState(false)
   const [fieraModalOpen, setFieraModalOpen] = useState(false)
@@ -233,12 +237,14 @@ export default function FiereDbPage() {
     const needle = searchTerm.trim().toLowerCase()
     const filtered = fiere.filter(fiera => {
       if (relationshipById[fiera.id] !== 'unavailable' && relationshipFilter !== 'all' && relationshipById[fiera.id] !== relationshipFilter) return false
+      if (!matchesFairScope(fiera, scopeFilter, countryFilter)) return false
       if (!needle) return true
       return [
         fiera.nome,
         fiera.tipo,
         fiera.location,
         fiera.citta,
+        fairCountryLabel(fiera),
         fiera.referente,
         fiera.contatto,
         circuitiMap[fiera.circuitoId],
@@ -254,7 +260,10 @@ export default function FiereDbPage() {
         ? leftDate.localeCompare(rightDate)
         : rightDate.localeCompare(leftDate)
     })
-  }, [circuitiMap, fiere, searchTerm, sortMode, relationshipFilter, relationshipById])
+  }, [circuitiMap, fiere, searchTerm, sortMode, relationshipFilter, relationshipById, scopeFilter, countryFilter])
+
+  const countries = useMemo(() => internationalCountries(fiere), [fiere])
+  const internationalCount = useMemo(() => fiere.filter(isInternationalFair).length, [fiere])
 
   const eventMonthGroups = useMemo(() => {
     const groups = {}
@@ -538,17 +547,36 @@ export default function FiereDbPage() {
 
       {(tab === 'lista' || tab === 'mesi-evento') && (
         <div className="card mb-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-3">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 className="input pl-9"
-                placeholder="Cerca fiera, regione, citta, circuito, tipologia..."
+                placeholder="Cerca fiera, regione, citta, nazione, circuito, tipologia..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
-            <div className="flex gap-2 flex-wrap">
+            <div className="flex gap-2 flex-wrap items-end">
+              <label className="text-xs text-gray-600">
+                Ambito
+                <select className="input w-auto block" value={scopeFilter} onChange={e => { setScopeFilter(e.target.value); setCountryFilter('all') }}>
+                  {FAIR_SCOPES.map(scope => (
+                    <option key={scope.value} value={scope.value}>
+                      {scope.label}{scope.value === 'national' ? ` (${fiere.length - internationalCount})` : scope.value === 'international' ? ` (${internationalCount})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {scopeFilter === 'international' && (
+                <label className="text-xs text-gray-600">
+                  Nazione
+                  <select className="input w-auto block" value={countryFilter} onChange={e => setCountryFilter(e.target.value)}>
+                    <option value="all">Tutte le nazioni</option>
+                    {countries.map(({ nazione, count }) => <option key={nazione} value={nazione}>{nazione} ({count})</option>)}
+                  </select>
+                </label>
+              )}
               <label className="text-xs text-gray-600">
                 Rapporto commerciale
                 <select className="input w-auto block" value={relationshipFilter} onChange={e => setRelationshipFilter(e.target.value)} disabled={!trattative}>
@@ -558,11 +586,14 @@ export default function FiereDbPage() {
                   <option value="uncontacted">Mai contattate e nessuna collaborazione</option>
                 </select>
               </label>
-              <select className="input w-auto" value={sortMode} onChange={(e) => setSortMode(e.target.value)}>
-                <option value="dateDesc">Data: piu recente</option>
-                <option value="dateAsc">Data: piu vecchia</option>
-                <option value="alpha">Nome: A-Z</option>
-              </select>
+              <label className="text-xs text-gray-600">
+                Ordine
+                <select className="input w-auto block" value={sortMode} onChange={(e) => setSortMode(e.target.value)}>
+                  <option value="dateDesc">Data: piu recente</option>
+                  <option value="dateAsc">Data: piu vecchia</option>
+                  <option value="alpha">Nome: A-Z</option>
+                </select>
+              </label>
               <button
                 onClick={() => setContactsModalOpen(true)}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-yellow-100 text-yellow-900 rounded-lg font-semibold hover:bg-yellow-200"
@@ -583,7 +614,7 @@ export default function FiereDbPage() {
             <thead>
               <tr className="border-b text-sm">
                 <th className="text-left py-2 pr-4 font-semibold">Nome</th>
-                <th className="text-left py-2 pr-4 font-semibold">Regione</th>
+                <th className="text-left py-2 pr-4 font-semibold">Regione / Nazione</th>
                 <th className="text-left py-2 pr-4 font-semibold">Circuito</th>
                 <th className="text-left py-2 pr-4 font-semibold">Data evento</th>
                 <th className="text-left py-2 pr-4 font-semibold">Tipologia</th>
@@ -603,7 +634,12 @@ export default function FiereDbPage() {
                       {collaborationBadge(fiera)}
                       {fiera.citta && <div className="text-xs text-gray-400">{fiera.citta}</div>}
                     </td>
-                    <td className="py-2 pr-4 text-sm text-gray-600">{fiera.location || '-'}</td>
+                    <td className="py-2 pr-4 text-sm text-gray-600">
+                      <div>{fiera.location || '-'}</div>
+                      {isInternationalFair(fiera)
+                        ? <span className="mt-1 inline-block whitespace-nowrap rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">Internazionale · {fairCountryLabel(fiera)}</span>
+                        : <span className="mt-1 inline-block text-[11px] text-gray-400">Italia</span>}
+                    </td>
                     <td className="py-2 pr-4 text-sm text-gray-600">{circuitiMap[fiera.circuitoId] || '-'}</td>
                     <td className="py-2 pr-4 text-sm">
                       <div>{getDateRangeLabel(latestDateSet)}</div>
@@ -667,7 +703,7 @@ export default function FiereDbPage() {
                     {collaborationBadge(fiera)}
                     <span className="block text-sm text-gray-600 mt-1">{getDateRangeLabel(dateSet)}</span>
                     <span className="block text-xs text-gray-400 mt-1">
-                      {fiera.tipo || 'Tipologia non definita'} {fiera.citta ? `- ${fiera.citta}` : ''} {circuitiMap[fiera.circuitoId] ? `- ${circuitiMap[fiera.circuitoId]}` : ''}
+                      {fiera.tipo || 'Tipologia non definita'} {fiera.citta ? `- ${fiera.citta}` : ''} {isInternationalFair(fiera) ? `- ${fairCountryLabel(fiera)}` : ''} {circuitiMap[fiera.circuitoId] ? `- ${circuitiMap[fiera.circuitoId]}` : ''}
                     </span>
                   </button>
                 ))}
@@ -811,12 +847,28 @@ export default function FiereDbPage() {
                 </select>
               </div>
               <div>
-                <label className="label">Regione</label>
+                <label className="label">Regione / area</label>
                 <input className="input" value={fieraForm.location || ''} onChange={(e) => setFieraForm(form => ({ ...form, location: e.target.value }))} />
               </div>
               <div>
                 <label className="label">Citta</label>
                 <input className="input" value={fieraForm.citta || ''} onChange={(e) => setFieraForm(form => ({ ...form, citta: e.target.value }))} />
+              </div>
+              <div>
+                <label className="label" htmlFor="fiera-nazione">Nazione</label>
+                <input
+                  id="fiera-nazione"
+                  className="input"
+                  list="fiera-nazioni"
+                  maxLength={60}
+                  placeholder="Italia"
+                  value={fieraForm.nazione || ''}
+                  onChange={(e) => setFieraForm(form => ({ ...form, nazione: e.target.value }))}
+                />
+                <datalist id="fiera-nazioni">
+                  {[...new Set([...countries.map(c => c.nazione), ...COUNTRY_SUGGESTIONS])].sort((a, b) => a.localeCompare(b, 'it')).map(nazione => <option key={nazione} value={nazione} />)}
+                </datalist>
+                <p className="text-xs text-gray-500 mt-1">Vuota o Italia = fiera nazionale. Qualsiasi altra nazione = internazionale.</p>
               </div>
               <div>
                 <label className="label">Referente</label>

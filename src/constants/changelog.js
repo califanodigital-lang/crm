@@ -1,6 +1,16 @@
-export const APP_VERSION = 'v0.29.0'
+export const APP_VERSION = 'v0.29.1'
 
 export const CHANGELOG = [
+  {
+    version: 'v0.29.1',
+    date: '2026-12-19',
+    items: [
+      'Fiere nazionali e internazionali: nuovo campo Nazione nella scheda fiera (vuoto = Italia).',
+      'DB Fiere e Trattative Fiere: filtro Ambito (nazionali / internazionali) e, per le internazionali, filtro per Nazione.',
+      'Intestazione del menu CRM: C3 CRM.',
+      'Richiede la migrazione 20261219_fiere_nazione.sql.',
+    ],
+  },
   {
     version: 'v0.29.0',
     date: '2026-12-17',
