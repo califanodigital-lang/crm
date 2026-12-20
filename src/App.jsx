@@ -122,9 +122,12 @@ function App() {
                 <Route path="sicurezza"      element={<SecurityPage />} />
                 <Route path="collaborations" element={<CollaborationsPage />} />
                 <Route path="trattativa"       element={<TrattativaPage />} />
-                <Route path="trattative-fiere" element={<TrattativeFierePage />} />
-                <Route path="eventi"         element={<EventiPage />} />
-                <Route path="db-fiere"      element={<FiereDbPage />} />
+                <Route path="trattative-fiere" element={<TrattativeFierePage key="national" scope="national" />} />
+                <Route path="trattative-fiere-internazionali" element={<TrattativeFierePage key="international" scope="international" />} />
+                <Route path="eventi"         element={<EventiPage key="national" scope="national" />} />
+                <Route path="eventi-internazionali" element={<EventiPage key="international" scope="international" />} />
+                <Route path="db-fiere"      element={<FiereDbPage key="national" scope="national" />} />
+                <Route path="db-fiere-internazionali" element={<FiereDbPage key="international" scope="international" />} />
                 <Route path="agenda" element={<AgendaPage />} />
                 <Route path="tasks" element={<Suspense fallback={<p role="status">Caricamento task...</p>}><TasksPage /></Suspense>} />
                 <Route path="docs" element={<Suspense fallback={<p role="status">Caricamento guide...</p>}><DocsPage /></Suspense>} />

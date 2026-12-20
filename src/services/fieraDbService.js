@@ -290,6 +290,7 @@ export const upsertFieraFromEvento = async (evento) => {
       prossimo_contatto: prossimoContatto,
       date_sets: dateSets,
       evento_origine_id: evento.id,
+      ...(normalizeNazione(evento.nazione) ? { nazione: normalizeNazione(evento.nazione) } : {}),
     }
 
     const existing = await findExistingFiera({

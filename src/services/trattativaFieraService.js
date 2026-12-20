@@ -4,6 +4,8 @@ import { fetchAllRows } from './supabasePagination'
 import { addCivilDays, romeToday } from '../utils/civilDate'
 
 import { normalizeExtraContacts } from '../utils/circuitContacts'
+import { normalizeNazione } from '../utils/fairScope'
+import { nazioneSnake, withNazioneFallback } from './nazioneColumn'
 
 const cleanValue = (value) => value === '' || value === undefined ? null : value
 const CLOSED_STATUSES = ['NESSUNA_RISPOSTA', 'CHIUSO_PERSO']
@@ -35,6 +37,7 @@ const toCamelCase = (trattativa) => {
     circuitoId: trattativa.circuito_id,
     location: trattativa.location,
     citta: trattativa.citta,
+    nazione: normalizeNazione(trattativa.nazione),
     dataInizio: trattativa.data_inizio,
     dataFine: trattativa.data_fine,
     referente: trattativa.referente,
@@ -62,6 +65,7 @@ const toSnakeCase = (trattativa) => ensureFollowups({
   circuito_id: cleanValue(trattativa.circuitoId),
   location: cleanValue(trattativa.location),
   citta: cleanValue(trattativa.citta),
+  ...nazioneSnake(trattativa),
   data_inizio: cleanValue(trattativa.dataInizio),
   data_fine: cleanValue(trattativa.dataFine),
   referente: cleanValue(trattativa.referente),
@@ -164,11 +168,11 @@ export const createTrattativaFiera = async (trattativaData) => {
   try {
     const payload = toSnakeCase(trattativaData)
 
-    const { data, error } = await supabase
+    const { data, error } = await withNazioneFallback(payload, current => supabase
       .from('trattative_fiere')
-      .insert([payload])
+      .insert([current])
       .select()
-      .single()
+      .single())
 
     if (error) throw error
 
@@ -204,6 +208,7 @@ export const createTrattativaFieraFromFiera = async (fieraData, agenteNome) => {
       circuitoId: fieraData.circuitoId,
       location: fieraData.location,
       citta: fieraData.citta,
+      nazione: fieraData.nazione,
       dataInizio: fieraData.dataInizio,
       dataFine: fieraData.dataFine,
       referente: fieraData.referente,
@@ -227,12 +232,12 @@ export const updateTrattativaFiera = async (id, trattativaData) => {
   try {
     const payload = toSnakeCase(trattativaData)
 
-    const { data, error } = await supabase
+    const { data, error } = await withNazioneFallback(payload, current => supabase
       .from('trattative_fiere')
-      .update(payload)
+      .update(current)
       .eq('id', id)
       .select()
-      .single()
+      .single())
 
     if (error) throw error
 

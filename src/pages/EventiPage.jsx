@@ -14,6 +14,8 @@ import { upsertFieraFromEvento } from '../services/fieraDbService'
 import { getAllTipologieEvento } from '../services/tipologieEventoService'
 import { getTrattativaFieraNotesForEvento } from '../services/trattativaFieraService'
 import { Plus, Edit, Trash2, X, Search } from 'lucide-react'
+import { FAIR_ROUTES, fairCountryLabel, fairScopeOf, internationalCountries, isInternationalFair, matchesFairScope, normalizeNazione } from '../utils/fairScope'
+import NazioneField from '../components/NazioneField'
 import { confirm } from '../components/ConfirmModal'
 import { formatDate } from '../utils/date'
 import { ATTIVITA_EVENTO } from '../constants/constants'
@@ -140,6 +142,7 @@ const EMPTY_EVENTO_FORM = {
   dataFine: '',
   location: '',
   citta: '',
+  nazione: '',
   descrizione: '',
   link: '',
   note: '',
@@ -191,7 +194,9 @@ function CreatorPreview({ title, items = [], tone }) {
   )
 }
 
-export default function EventiPage() {
+// Stessa pagina per le due sezioni: scope 'national' (Italia) o 'international'.
+export default function EventiPage({ scope = 'national' }) {
+  const routes = FAIR_ROUTES[scope] || FAIR_ROUTES.national
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -208,6 +213,7 @@ export default function EventiPage() {
   const [savingAgency, setSavingAgency] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [eventScope, setEventScope] = useState('all')
+  const [countryFilter, setCountryFilter] = useState('all')
   const [eventoForm, setEventoForm] = useState(EMPTY_EVENTO_FORM)
   const [partForm, setPartForm] = useState(EMPTY_PART_FORM)
   const [editingPart, setEditingPart] = useState(null)
@@ -258,6 +264,11 @@ export default function EventiPage() {
 
   const handleSaveEvento = async (e) => {
     e.preventDefault()
+    if (scope === 'international' && !normalizeNazione(eventoForm.nazione)) {
+      toast.error("Indica la nazione dell'evento internazionale (diversa dall'Italia).")
+      return
+    }
+    const moved = fairScopeOf(eventoForm) !== scope
     setLoading(true)
     let result
     if (selectedEvento) {
@@ -271,6 +282,7 @@ export default function EventiPage() {
       result = await createEvento(eventoForm)
     }
     if (result.error) { toast.error(result.error.message || 'Errore salvataggio evento'); setLoading(false); return }
+    if (moved) toast.success(`Evento salvato e spostato in Fiere ed Eventi chiusi ${scope === 'international' ? 'nazionali' : 'internazionali'}`)
     setEventoForm(EMPTY_EVENTO_FORM)
     setView('list')
     setSelectedEvento(null)
@@ -502,6 +514,7 @@ export default function EventiPage() {
                 <label className="label">Città</label>
                 <input className="input" value={eventoForm.citta} onChange={(e) => setEventoForm({...eventoForm, citta: e.target.value})} />
               </div>
+              <NazioneField scope={scope} value={eventoForm.nazione} extraCountries={internationalCountries(eventi).map(c => c.nazione)} onChange={value => setEventoForm({ ...eventoForm, nazione: value })} />
               <div className="md:col-span-2">
                 <label className="label">Descrizione</label>
                 <textarea className="input" rows="3" value={eventoForm.descrizione} onChange={(e) => setEventoForm({...eventoForm, descrizione: e.target.value})} />
@@ -550,7 +563,7 @@ export default function EventiPage() {
           <div className="flex gap-2">
             {selectedEvento.trattativaFieraId && (
               <button
-                onClick={() => navigate('/trattative-fiere')}
+                onClick={() => navigate(routes.trattative)}
                 className="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg font-semibold hover:bg-blue-100 text-sm"
               >
                 ← Trattativa Fiera
@@ -962,10 +975,13 @@ export default function EventiPage() {
 
   if (dataError) return <div className="card"><p role="alert">{dataError}</p><button className="btn-secondary" onClick={loadData}>Riprova</button></div>
   const needle = searchTerm.trim().toLowerCase()
-  const filteredEventi = eventi.filter(evento => {
+  const scopedEventi = eventi.filter(evento => matchesFairScope(evento, scope))
+  const countries = internationalCountries(scopedEventi)
+  const filteredEventi = scopedEventi.filter(evento => {
+    if (!matchesFairScope(evento, scope, countryFilter)) return false
     const matchesScope = eventScope === 'all' || (eventScope === 'closed' ? evento.stato === 'CHIUSA' : evento.stato !== 'CHIUSA')
     const matchesSearch = !needle || [
-      evento.nome, evento.tipo, evento.citta, evento.location,
+      evento.nome, evento.tipo, evento.citta, evento.location, fairCountryLabel(evento),
       circuiti.find(circuito => circuito.id === evento.circuitoId)?.nome,
       ...(partecipazioniByEvento[evento.id] || []).map(partecipazione => partecipazione.creatorNome),
     ].some(value => String(value || '').toLowerCase().includes(needle))
@@ -976,11 +992,11 @@ export default function EventiPage() {
   return (
     <div>
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-bold text-gray-900">Fiere ed Eventi chiusi</h1>
+        <h1 className="text-3xl font-bold text-gray-900">{scope === 'international' ? 'Fiere ed Eventi chiusi internazionali' : 'Fiere ed Eventi chiusi nazionali'}</h1>
         <button
           onClick={() => {
             setSelectedEvento(null)
-            setEventoForm(EMPTY_EVENTO_FORM)
+            setEventoForm({ ...EMPTY_EVENTO_FORM, nazione: scope === 'international' && countryFilter !== 'all' ? countryFilter : '' })
             setView('add')
           }}
           className="flex items-center gap-2 bg-yellow-400 px-4 py-2 rounded-lg font-semibold hover:bg-yellow-500">
@@ -1000,6 +1016,15 @@ export default function EventiPage() {
           <label htmlFor="event-scope" className="label">Visualizza</label>
           <select id="event-scope" className="input sm:w-56" value={eventScope} onChange={e => setEventScope(e.target.value)}><option value="all">Tutti gli eventi</option><option value="open">In gestione</option><option value="closed">Chiusi / archiviati</option></select>
         </div>
+        {scope === 'international' && (
+          <div>
+            <label htmlFor="event-country" className="label">Nazione</label>
+            <select id="event-country" className="input sm:w-56" value={countryFilter} onChange={e => setCountryFilter(e.target.value)}>
+              <option value="all">Tutte le nazioni</option>
+              {countries.map(({ nazione, count }) => <option key={nazione} value={nazione}>{nazione} ({count})</option>)}
+            </select>
+          </div>
+        )}
       </div>
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
@@ -1015,7 +1040,7 @@ export default function EventiPage() {
                 <p className="text-xs text-gray-500">{evento.tipo} {getCircuitoName(evento.circuitoId)}</p>
                 <span className="text-xs">{evento.stato === 'CHIUSA' ? 'Archiviato' : 'In gestione'}</span>
               </td>
-              <td className="p-3">{formatDate(evento.dataInizio)} {evento.dataFine ? `- ${formatDate(evento.dataFine)}` : ''}<p>{evento.citta}</p></td>
+              <td className="p-3">{formatDate(evento.dataInizio)} {evento.dataFine ? `- ${formatDate(evento.dataFine)}` : ''}<p>{evento.citta}</p>{isInternationalFair(evento) && <span className="mt-1 inline-block whitespace-nowrap rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">{fairCountryLabel(evento)}</span>}</td>
               <td className="p-3">
                 <CreatorPreview title="Partecipanti" items={entries.filter(p => (p.tipo || 'partecipante') === 'partecipante')} tone="green" />
                 <CreatorPreview title="Proposti" items={entries.filter(p => p.tipo === 'proposto')} tone="amber" />

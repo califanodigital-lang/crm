@@ -43,3 +43,11 @@ export const COUNTRY_SUGGESTIONS = [
   'Portogallo', 'Regno Unito', 'Repubblica Ceca', 'Romania', 'San Marino', 'Slovenia', 'Spagna', 'Stati Uniti', 'Svezia',
   'Svizzera', 'Ungheria',
 ]
+
+// Sezioni separate: nazionali (Italia) e internazionali.
+export const fairScopeOf = record => (isInternationalFair(record) ? 'international' : 'national')
+
+export const FAIR_ROUTES = {
+  national: { db: '/db-fiere', trattative: '/trattative-fiere', eventi: '/eventi' },
+  international: { db: '/db-fiere-internazionali', trattative: '/trattative-fiere-internazionali', eventi: '/eventi-internazionali' },
+}

@@ -1,6 +1,15 @@
-export const APP_VERSION = 'v0.29.1'
+export const APP_VERSION = 'v0.29.2'
 
 export const CHANGELOG = [
+  {
+    version: 'v0.29.2',
+    date: '2026-12-20',
+    items: [
+      'Fiere divise in due gruppi nel menu con le stesse pagine: Fiere Nazionali e Fiere Internazionali (DB Fiere & Eventi, Trattative Fiere, Fiere ed Eventi chiusi).',
+      'Nelle sezioni internazionali filtro per nazione. La nazione passa dalla fiera alle trattative e agli eventi collegati.',
+      'Rimosso il filtro Ambito, non piu necessario. Richiede la migrazione 20261220_fiere_sezioni.sql.',
+    ],
+  },
   {
     version: 'v0.29.1',
     date: '2026-12-19',

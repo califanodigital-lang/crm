@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/AuthContext'
 import {
   LayoutDashboard, Briefcase, Users, Handshake,
   DollarSign, Target, LogOut, Menu, X,
-  BarChart3, Calendar, ChevronRight, CalendarRange, ShieldCheck, BookOpen, CheckSquare
+  BarChart3, Calendar, ChevronRight, CalendarRange, Globe2, ShieldCheck, BookOpen, CheckSquare
 } from 'lucide-react'
 import { ToastContainer } from './Toast'
 import { ConfirmContainer } from './ConfirmModal'
@@ -39,11 +39,19 @@ const NAV_GROUPS = [
     ]
   },
   {
-    label: 'Gestione Fiere & Eventi',
+    label: 'Fiere Nazionali',
     items: [
       { name: 'DB Fiere & Eventi', href: '/db-fiere', icon: CalendarRange },
       { name: 'Trattative Fiere', href: '/trattative-fiere', icon: Target },
       { name: 'Fiere ed Eventi chiusi', href: '/eventi', icon: Calendar },
+    ]
+  },
+  {
+    label: 'Fiere Internazionali',
+    items: [
+      { name: 'DB Fiere & Eventi', href: '/db-fiere-internazionali', icon: Globe2 },
+      { name: 'Trattative Fiere', href: '/trattative-fiere-internazionali', icon: Target },
+      { name: 'Fiere ed Eventi chiusi', href: '/eventi-internazionali', icon: Calendar },
     ]
   },
   {

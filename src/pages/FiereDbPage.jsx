@@ -24,7 +24,7 @@ import { isFairNegotiationArchived } from '../utils/fairWorkflow'
 
 import ExtraContactsField from '../components/ExtraContactsField'
 import { inheritCircuitContacts } from '../utils/circuitContacts'
-import { COUNTRY_SUGGESTIONS, FAIR_SCOPES, fairCountryLabel, internationalCountries, isInternationalFair, matchesFairScope } from '../utils/fairScope'
+import { COUNTRY_SUGGESTIONS, FAIR_ROUTES, fairCountryLabel, internationalCountries, isInternationalFair, matchesFairScope, normalizeNazione } from '../utils/fairScope'
 
 const emptyDateSet = () => ({ dataInizio: '', dataFine: '', prossimoContatto: '' })
 
@@ -150,12 +150,20 @@ function MonthContactsModal({ fiere, circuitiMap, onClose, onStartTrattativa, on
   )
 }
 
-export default function FiereDbPage() {
+// Stessa pagina per le due sezioni: scope 'national' (Italia) o 'international'.
+const SCOPE_COPY = {
+  national: { title: 'Fiere Nazionali', newLabel: 'Nuova Fiera Nazionale' },
+  international: { title: 'Fiere Internazionali', newLabel: 'Nuova Fiera Internazionale' },
+}
+
+export default function FiereDbPage({ scope = 'national' }) {
   const navigate = useNavigate()
   const { userProfile } = useAuth()
   const [trattative, setTrattative] = useState([])
   const [eventi, setEventi] = useState([])
-  const [fiere, setFiere] = useState([])
+  const [allFiere, setFiere] = useState([])
+  const fiere = useMemo(() => allFiere.filter(fiera => matchesFairScope(fiera, scope)), [allFiere, scope])
+  const copy = SCOPE_COPY[scope] || SCOPE_COPY.national
   const [circuiti, setCircuiti] = useState([])
   const [tipologie, setTipologie] = useState([])
   const [tipologieMissingTable, setTipologieMissingTable] = useState(false)
@@ -163,7 +171,6 @@ export default function FiereDbPage() {
   const [tab, setTab] = useState('lista')
   const [searchTerm, setSearchTerm] = useState('')
   const [relationshipFilter, setRelationshipFilter] = useState('all')
-  const [scopeFilter, setScopeFilter] = useState('all')
   const [countryFilter, setCountryFilter] = useState('all')
   const [sortMode, setSortMode] = useState('dateDesc')
   const [contactsModalOpen, setContactsModalOpen] = useState(false)
@@ -237,7 +244,7 @@ export default function FiereDbPage() {
     const needle = searchTerm.trim().toLowerCase()
     const filtered = fiere.filter(fiera => {
       if (relationshipById[fiera.id] !== 'unavailable' && relationshipFilter !== 'all' && relationshipById[fiera.id] !== relationshipFilter) return false
-      if (!matchesFairScope(fiera, scopeFilter, countryFilter)) return false
+      if (!matchesFairScope(fiera, scope, countryFilter)) return false
       if (!needle) return true
       return [
         fiera.nome,
@@ -260,10 +267,9 @@ export default function FiereDbPage() {
         ? leftDate.localeCompare(rightDate)
         : rightDate.localeCompare(leftDate)
     })
-  }, [circuitiMap, fiere, searchTerm, sortMode, relationshipFilter, relationshipById, scopeFilter, countryFilter])
+  }, [circuitiMap, fiere, searchTerm, sortMode, relationshipFilter, relationshipById, scope, countryFilter])
 
   const countries = useMemo(() => internationalCountries(fiere), [fiere])
-  const internationalCount = useMemo(() => fiere.filter(isInternationalFair).length, [fiere])
 
   const eventMonthGroups = useMemo(() => {
     const groups = {}
@@ -285,7 +291,7 @@ export default function FiereDbPage() {
 
   const openCreateFieraModal = () => {
     setEditingFiera(null)
-    setFieraForm(EMPTY_FIERA_FORM)
+    setFieraForm({ ...EMPTY_FIERA_FORM, nazione: scope === 'international' && countryFilter !== 'all' ? countryFilter : '' })
     setFieraModalOpen(true)
   }
 
@@ -338,6 +344,10 @@ export default function FiereDbPage() {
       toast.error('Il nome della fiera e obbligatorio')
       return
     }
+    if (scope === 'international' && !normalizeNazione(fieraForm.nazione)) {
+      toast.error('Indica la nazione della fiera internazionale (diversa dall\'Italia)')
+      return
+    }
 
     const normalizedDateSets = normalizeDateSets(fieraForm.dateSets)
     const payload = { ...fieraForm, dateSets: normalizedDateSets }
@@ -345,15 +355,21 @@ export default function FiereDbPage() {
       ? updateFieraDb(editingFiera.id, payload)
       : createFieraDb(payload)
 
-    const { error, reused } = await action
+    const { data: saved, error, reused } = await action
     if (error) {
       toast.error('Errore durante il salvataggio della scheda')
       return
     }
+    if (normalizeNazione(fieraForm.nazione) && saved && !isInternationalFair(saved)) {
+      toast.error('Nazione non salvata: esegui su Supabase la migrazione 20261219_fiere_nazione.sql')
+    }
 
     closeFieraModal()
     await loadData()
-    toast.success(!editingFiera && reused ? 'Scheda gia presente: aggiornata quella esistente.' : editingFiera ? 'Scheda fiera aggiornata' : 'Fiera aggiunta al database')
+    const moved = isInternationalFair({ nazione: fieraForm.nazione }) !== (scope === 'international')
+    toast.success(moved
+      ? `Scheda salvata e spostata in ${scope === 'international' ? 'Fiere Nazionali' : 'Fiere Internazionali'}`
+      : !editingFiera && reused ? 'Scheda gia presente: aggiornata quella esistente.' : editingFiera ? 'Scheda fiera aggiornata' : 'Fiera aggiunta al database')
   }
 
   const handleDeleteFiera = async (id) => {
@@ -385,7 +401,7 @@ export default function FiereDbPage() {
     }
 
     toast.success(reused ? 'Esiste gia una trattativa aperta per questa fiera.' : 'Trattativa fiera creata.')
-    navigate('/trattative-fiere')
+    navigate(FAIR_ROUTES[scope]?.trattative || '/trattative-fiere')
   }
 
   const openCreateCircuitoModal = () => {
@@ -494,7 +510,7 @@ export default function FiereDbPage() {
     <div>
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">DB Fiere & Eventi</h1>
+          <h1 className="text-3xl font-bold text-gray-900">{copy.title}</h1>
           <p className="text-sm text-gray-500 mt-1">
             Il passaggio alle trattative avviene manualmente: premi + Trattativa dopo il contatto. Il promemoria a 6 mesi non crea trattative automaticamente.
           </p>
@@ -505,7 +521,7 @@ export default function FiereDbPage() {
             className="inline-flex items-center gap-2 px-4 py-2 bg-yellow-400 text-gray-900 rounded-lg font-semibold hover:bg-yellow-500"
           >
             <Plus className="w-4 h-4" />
-            Nuova Fiera / Evento
+            {copy.newLabel}
           </button>
         </div>
       </div>
@@ -558,17 +574,7 @@ export default function FiereDbPage() {
               />
             </div>
             <div className="flex gap-2 flex-wrap items-end">
-              <label className="text-xs text-gray-600">
-                Ambito
-                <select className="input w-auto block" value={scopeFilter} onChange={e => { setScopeFilter(e.target.value); setCountryFilter('all') }}>
-                  {FAIR_SCOPES.map(scope => (
-                    <option key={scope.value} value={scope.value}>
-                      {scope.label}{scope.value === 'national' ? ` (${fiere.length - internationalCount})` : scope.value === 'international' ? ` (${internationalCount})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {scopeFilter === 'international' && (
+              {scope === 'international' && (
                 <label className="text-xs text-gray-600">
                   Nazione
                   <select className="input w-auto block" value={countryFilter} onChange={e => setCountryFilter(e.target.value)}>
@@ -614,7 +620,7 @@ export default function FiereDbPage() {
             <thead>
               <tr className="border-b text-sm">
                 <th className="text-left py-2 pr-4 font-semibold">Nome</th>
-                <th className="text-left py-2 pr-4 font-semibold">Regione / Nazione</th>
+                <th className="text-left py-2 pr-4 font-semibold">{scope === 'international' ? 'Regione / Nazione' : 'Regione'}</th>
                 <th className="text-left py-2 pr-4 font-semibold">Circuito</th>
                 <th className="text-left py-2 pr-4 font-semibold">Data evento</th>
                 <th className="text-left py-2 pr-4 font-semibold">Tipologia</th>
@@ -636,9 +642,7 @@ export default function FiereDbPage() {
                     </td>
                     <td className="py-2 pr-4 text-sm text-gray-600">
                       <div>{fiera.location || '-'}</div>
-                      {isInternationalFair(fiera)
-                        ? <span className="mt-1 inline-block whitespace-nowrap rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">Internazionale · {fairCountryLabel(fiera)}</span>
-                        : <span className="mt-1 inline-block text-[11px] text-gray-400">Italia</span>}
+                      {isInternationalFair(fiera) && <span className="mt-1 inline-block whitespace-nowrap rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">{fairCountryLabel(fiera)}</span>}
                     </td>
                     <td className="py-2 pr-4 text-sm text-gray-600">{circuitiMap[fiera.circuitoId] || '-'}</td>
                     <td className="py-2 pr-4 text-sm">
@@ -855,20 +859,24 @@ export default function FiereDbPage() {
                 <input className="input" value={fieraForm.citta || ''} onChange={(e) => setFieraForm(form => ({ ...form, citta: e.target.value }))} />
               </div>
               <div>
-                <label className="label" htmlFor="fiera-nazione">Nazione</label>
+                <label className="label" htmlFor="fiera-nazione">Nazione{scope === 'international' ? ' *' : ''}</label>
                 <input
                   id="fiera-nazione"
                   className="input"
                   list="fiera-nazioni"
                   maxLength={60}
-                  placeholder="Italia"
+                  placeholder={scope === 'international' ? 'Es. Germania' : 'Italia'}
                   value={fieraForm.nazione || ''}
                   onChange={(e) => setFieraForm(form => ({ ...form, nazione: e.target.value }))}
                 />
                 <datalist id="fiera-nazioni">
                   {[...new Set([...countries.map(c => c.nazione), ...COUNTRY_SUGGESTIONS])].sort((a, b) => a.localeCompare(b, 'it')).map(nazione => <option key={nazione} value={nazione} />)}
                 </datalist>
-                <p className="text-xs text-gray-500 mt-1">Vuota o Italia = fiera nazionale. Qualsiasi altra nazione = internazionale.</p>
+                <p className="text-xs text-gray-500 mt-1">
+                  {scope === 'international'
+                    ? 'Obbligatoria. Lasciandola vuota o scrivendo Italia la scheda passa in Fiere Nazionali.'
+                    : 'Vuota = Italia. Indicando una nazione estera la scheda passa in Fiere Internazionali.'}
+                </p>
               </div>
               <div>
                 <label className="label">Referente</label>

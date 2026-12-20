@@ -4,7 +4,8 @@ import { useAuth } from '../contexts/AuthContext'
 import DateRangeFilter from '../components/DateRangeFilter'
 import { getAllCircuiti } from '../services/circuitiService'
 import { createFieraDb, getAllFiereDb } from '../services/fieraDbService'
-import { FAIR_SCOPES, fairCountryLabel, internationalCountries, isInternationalFair, matchesFairScope } from '../utils/fairScope'
+import { FAIR_ROUTES, fairCountryLabel, fairScopeOf, internationalCountries, isInternationalFair, matchesFairScope, normalizeNazione } from '../utils/fairScope'
+import NazioneField from '../components/NazioneField'
 import { getAllEventi, deleteEvento } from '../services/eventoService'
 import { getAllTipologieEvento } from '../services/tipologieEventoService'
 import { getActiveAgents } from '../services/userService'
@@ -38,6 +39,7 @@ const EMPTY_FORM = {
   circuitoId: '',
   location: '',
   citta: '',
+  nazione: '',
   dataInizio: '',
   dataFine: '',
   contattiAggiuntivi: [],
@@ -83,10 +85,13 @@ function StatoBadge({ value }) {
   )
 }
 
-export default function TrattativeFierePage() {
+// Stessa pagina per le due sezioni: scope 'national' (Italia) o 'international'.
+export default function TrattativeFierePage({ scope = 'national' }) {
+  const routes = FAIR_ROUTES[scope] || FAIR_ROUTES.national
   const navigate = useNavigate()
   const { userProfile } = useAuth()
-  const [trattative, setTrattative] = useState([])
+  const [allTrattative, setTrattative] = useState([])
+  const trattative = useMemo(() => allTrattative.filter(trattativa => matchesFairScope(trattativa, scope)), [allTrattative, scope])
   const [eventi, setEventi] = useState([])
   const [fieraSearch, setFieraSearch] = useState('')
   const [sortMode, setSortMode] = useState('dateAsc')
@@ -98,7 +103,6 @@ export default function TrattativeFierePage() {
   const [showClosed, setShowClosed] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [filterStato, setFilterStato] = useState('ALL')
-  const [scopeFilter, setScopeFilter] = useState('all')
   const [countryFilter, setCountryFilter] = useState('all')
   const [dateRange, setDateRange] = useState({ start: '', end: '' })
   const [formOpen, setFormOpen] = useState(false)
@@ -159,6 +163,7 @@ export default function TrattativeFierePage() {
     setEditing(null)
     setFormData({
       ...EMPTY_FORM,
+      nazione: scope === 'international' && countryFilter !== 'all' ? countryFilter : '',
       agente: currentAgentName,
       dataContatto: new Date().toISOString().slice(0, 10),
       dataFollowup1: addDays(new Date().toISOString().slice(0, 10), 4),
@@ -192,6 +197,7 @@ export default function TrattativeFierePage() {
       circuitoId: selected.circuitoId || '',
       location: selected.location || '',
       citta: selected.citta || '',
+      nazione: selected.nazione || '',
       dataInizio: selected.dataInizio || '',
       dataFine: selected.dataFine || '',
       referente: selected.referente || '',
@@ -241,6 +247,10 @@ export default function TrattativeFierePage() {
       toast.error("Inserisci la data di contatto.")
       return
     }
+    if (scope === 'international' && !normalizeNazione(formData.nazione)) {
+      toast.error("Indica la nazione della fiera internazionale (diversa dall'Italia).")
+      return
+    }
 
     let currentFormData = { ...formData, agente: agenteValue }
 
@@ -251,6 +261,7 @@ export default function TrattativeFierePage() {
         circuitoId: formData.circuitoId || null,
         location: formData.location || null,
         citta: formData.citta || null,
+        nazione: formData.nazione || null,
         dataInizio: formData.dataInizio || null,
         dataFine: formData.dataFine || null,
         referente: formData.referente || null,
@@ -293,7 +304,9 @@ export default function TrattativeFierePage() {
       return
     }
 
-    toast.success(editing ? 'Trattativa fiera aggiornata' : 'Trattativa fiera creata')
+    toast.success(fairScopeOf(currentFormData) !== scope
+      ? `Trattativa salvata e spostata in Trattative Fiere ${scope === 'international' ? 'Nazionali' : 'Internazionali'}`
+      : editing ? 'Trattativa fiera aggiornata' : 'Trattativa fiera creata')
   }
 
   const handleDelete = async (id) => {
@@ -352,21 +365,19 @@ export default function TrattativeFierePage() {
     toast.success(`Stato aggiornato a ${getStatoTrattativaFiera(stato).label}`)
   }
 
-  // La nazione e quella della scheda nel DB Fiere collegata alla trattativa.
-  const fieraById = new Map(fiereDb.map(fiera => [fiera.id, fiera]))
-  const linkedFiera = trattativa => fieraById.get(trattativa.fieraDbId) || {}
-  const countries = internationalCountries(trattative.map(linkedFiera))
+  const countries = internationalCountries(trattative)
+  const scopedFiereDb = fiereDb.filter(fiera => matchesFairScope(fiera, scope))
 
   const filtered = sortFairNegotiations(trattative.filter(trattativa => {
     const isClosed = isFairNegotiationArchived(trattativa, eventi)
     if (showClosed ? !isClosed : isClosed) return false
-    if (!matchesFairScope(linkedFiera(trattativa), scopeFilter, countryFilter)) return false
+    if (!matchesFairScope(trattativa, scope, countryFilter)) return false
 
     const haystack = [
       trattativa.nome,
       trattativa.location,
       trattativa.citta,
-      fairCountryLabel(linkedFiera(trattativa)),
+      fairCountryLabel(trattativa),
       circuitiMap[trattativa.circuitoId] || '',
       trattativa.agente,
       trattativa.tipo,
@@ -414,7 +425,7 @@ export default function TrattativeFierePage() {
     <div>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Trattative Fiere</h1>
+          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">{scope === 'international' ? 'Trattative Fiere Internazionali' : 'Trattative Fiere Nazionali'}</h1>
           <p className="text-sm text-gray-400 mt-0.5">
             Lavorazione commerciale delle fiere: chi contattare, quando richiamare e quando passare all'evento operativo.
           </p>
@@ -458,10 +469,7 @@ export default function TrattativeFierePage() {
               <option value="dateDesc">Data evento: decrescente</option>
               <option value="alpha">Nome: A-Z</option>
             </select>
-            <select aria-label="Ambito fiere" className="input lg:w-56" value={scopeFilter} onChange={e => { setScopeFilter(e.target.value); setCountryFilter('all') }}>
-              {FAIR_SCOPES.map(scope => <option key={scope.value} value={scope.value}>{scope.label}</option>)}
-            </select>
-            {scopeFilter === 'international' && (
+            {scope === 'international' && (
               <select aria-label="Nazione" className="input lg:w-48" value={countryFilter} onChange={e => setCountryFilter(e.target.value)}>
                 <option value="all">Tutte le nazioni</option>
                 {countries.map(({ nazione, count }) => <option key={nazione} value={nazione}>{nazione} ({count})</option>)}
@@ -519,7 +527,7 @@ export default function TrattativeFierePage() {
                   </td>
                   <td className="py-3 px-4 text-sm text-gray-600">
                     <div>{trattativa.location || '—'}</div>
-                    {isInternationalFair(linkedFiera(trattativa)) && <span className="mt-1 inline-block whitespace-nowrap rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">Internazionale · {fairCountryLabel(linkedFiera(trattativa))}</span>}
+                    {isInternationalFair(trattativa) && <span className="mt-1 inline-block whitespace-nowrap rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">{fairCountryLabel(trattativa)}</span>}
                   </td>
                   <td className="py-3 px-4 text-sm text-gray-600">{circuitiMap[trattativa.circuitoId] || '—'}</td>
                   <td className="py-3 px-4 text-sm text-gray-600">
@@ -560,7 +568,7 @@ export default function TrattativeFierePage() {
                       </button>
                       {trattativa.eventoId && (
                         <button
-                          onClick={() => navigate('/eventi', { state: { openEventoId: trattativa.eventoId } })}
+                          onClick={() => navigate(routes.eventi, { state: { openEventoId: trattativa.eventoId } })}
                           className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                           title="Vai a Fiere & Eventi"
                         >
@@ -598,7 +606,7 @@ export default function TrattativeFierePage() {
               <div className="flex items-center gap-2">
                 {editing?.eventoId && (
                   <button
-                    onClick={() => navigate('/eventi', { state: { openEventoId: editing.eventoId } })}
+                    onClick={() => navigate(routes.eventi, { state: { openEventoId: editing.eventoId } })}
                     className="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg font-semibold hover:bg-blue-100 text-sm flex items-center gap-1.5"
                   >
                     <ExternalLink className="w-4 h-4" />
@@ -623,7 +631,7 @@ export default function TrattativeFierePage() {
                   onChange={(e) => hydrateFromFiera(e.target.value)}
                 >
                   <option value="">Seleziona una fiera dal database...</option>
-                  {fiereDb.filter(fiera => fiera.id === formData.fieraDbId || [fiera.nome, fiera.citta, fiera.location, circuitiMap[fiera.circuitoId]].join(' ').toLowerCase().includes(fieraSearch.trim().toLowerCase())).sort((a, b) => a.nome.localeCompare(b.nome, 'it')).map(fiera => (
+                  {scopedFiereDb.filter(fiera => fiera.id === formData.fieraDbId || [fiera.nome, fiera.citta, fiera.location, circuitiMap[fiera.circuitoId]].join(' ').toLowerCase().includes(fieraSearch.trim().toLowerCase())).sort((a, b) => a.nome.localeCompare(b.nome, 'it')).map(fiera => (
                     <option key={fiera.id} value={fiera.id}>{fiera.nome}</option>
                   ))}
                 </select>
@@ -680,6 +688,7 @@ export default function TrattativeFierePage() {
                 <label className="label">Città</label>
                 <input className="input" value={formData.citta || ''} onChange={(e) => setFormData(prev => ({ ...prev, citta: e.target.value }))} />
               </div>
+              <NazioneField scope={scope} value={formData.nazione} extraCountries={countries.map(c => c.nazione)} onChange={value => setFormData(prev => ({ ...prev, nazione: value }))} />
               <div>
                 <label className="label">Circuito</label>
                 <select className="input" value={formData.circuitoId || ''} onChange={(e) => setFormData(prev => inheritCircuitContacts(prev, circuiti.find(c => c.id === e.target.value), circuiti.find(c => c.id === prev.circuitoId)))}>

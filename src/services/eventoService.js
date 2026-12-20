@@ -1,5 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { fetchAllRows } from './supabasePagination'
+import { normalizeNazione } from '../utils/fairScope'
+import { nazioneSnake, withNazioneFallback } from './nazioneColumn'
 
 const cleanValue = (value) => value === '' || value === undefined ? null : value
 
@@ -16,6 +18,7 @@ const toCamelCase = (e) => {
     dataFine: e.data_fine,
     location: e.location,
     citta: e.citta,
+    nazione: normalizeNazione(e.nazione),
     descrizione: e.descrizione,
     link: e.link,
     note: e.note,
@@ -36,6 +39,7 @@ const toSnakeCase = (e) => ({
   data_fine: cleanValue(e.dataFine),
   location: cleanValue(e.location),
   citta: cleanValue(e.citta),
+  ...nazioneSnake(e),
   descrizione: cleanValue(e.descrizione),
   link: cleanValue(e.link),
   note: cleanValue(e.note),
@@ -84,11 +88,11 @@ export const getEventoById = async (id) => {
 // POST: Crea evento
 export const createEvento = async (eventoData) => {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await withNazioneFallback(toSnakeCase(eventoData), current => supabase
       .from('eventi')
-      .insert([toSnakeCase(eventoData)])
+      .insert([current])
       .select()
-      .single()
+      .single())
 
     if (error) throw error
     return { data: toCamelCase(data), error: null }
@@ -101,12 +105,12 @@ export const createEvento = async (eventoData) => {
 // PUT: Aggiorna evento
 export const updateEvento = async (id, eventoData) => {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await withNazioneFallback(toSnakeCase(eventoData), current => supabase
       .from('eventi')
-      .update(toSnakeCase(eventoData))
+      .update(current)
       .eq('id', id)
       .select()
-      .single()
+      .single())
 
     if (error) throw error
     return { data: toCamelCase(data), error: null }
